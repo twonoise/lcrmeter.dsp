@@ -1,10 +1,7 @@
-// faust2lv2 -double lcrmeter.dsp  &&  sed -i -e 's/in0/In/g' -e 's/in1/InInv/g' -e 's/out0/Out/g' -e 's/out1/OutInv/g' -e 's/out2/Resr_Ohm/g' -e 's/out3/C_F/g' -e 's/out4/L_H/g' -e '/lv2:name "Freq"/a\\tlv2:portProperty lv2:integer ;' -e '/lv2:name "Rref"/a\\tlv2:portProperty lv2:integer ;' -e '/lv2:name "Filter/a\\tlv2:portProperty lv2:integer ;' -e 's/out4/L_mH/g' -e '/lv2:name "LOS/a\\tlv2:portProperty lv2:integer ;' -e 's/out5/Thru/g' -e 's/out6/NoiseOut/g' -e 's/out7/NoiseOutInv/g' -e '/lv2:name "LOS/a\\tlv2:portProperty lv2:integer ;' -e '/lv2:name "OVL/a\\tlv2:portProperty lv2:integer ;' -e '/lv2:name "UNCAL/a\\tlv2:portProperty lv2:integer ;' -e '/lv2:name "RESONANT/a\\tlv2:portProperty lv2:integer ;' -e '/lv2:name "REACTIVE/a\\tlv2:portProperty lv2:integer ;' lcrmeter.lv2/lcrmeter.ttl  &&  cp -R lcrmeter.lv2/ /usr/local/lib/lv2/
+//   faust2lv2 -double lcrmeter.dsp  &&  sed -i -e 's/in0/In/g' -e 's/in1/InInv/g' -e 's/out0/Out/g' -e 's/out1/OutInv/g' -e 's/out2/Resr_Ohm/g' -e 's/out3/C_F/g' -e 's/out4/L_H/g' -e '/lv2:name "Freq"/a\\tlv2:portProperty lv2:integer ;' -e '/lv2:name "Rref"/a\\tlv2:portProperty lv2:integer ;' -e '/lv2:name "Filter/a\\tlv2:portProperty lv2:integer ;' -e 's/out4/L_mH/g' -e '/lv2:name "LOS/a\\tlv2:portProperty lv2:integer ;' -e 's/out5/Thru/g' -e 's/out6/NoiseOut/g' -e 's/out7/NoiseOutInv/g' -e '/lv2:name "LOS/a\\tlv2:portProperty lv2:integer ;' -e '/lv2:name "OVL/a\\tlv2:portProperty lv2:integer ;' -e '/lv2:name "UNCAL/a\\tlv2:portProperty lv2:integer ;' -e '/lv2:name "RESONANT/a\\tlv2:portProperty lv2:integer ;' -e '/lv2:name "REACTIVE/a\\tlv2:portProperty lv2:integer ;' lcrmeter.lv2/lcrmeter.ttl  &&  cp -R lcrmeter.lv2/ /usr/local/lib/lv2/
 
-// * NOTE Edit .ttl required for each of ports 21...24, NOTE Else balance will not work. *
-// From:	a lv2:OutputPort ;
-//			a lv2:AudioPort ;
-// To: 		a lv2:OutputPort, lv2:CVPort ;
-// See https://github.com/grame-cncm/faust/discussions/1140
+// Optional.  See https://github.com/grame-cncm/faust/discussions/1140
+//   patch -l /usr/local/lib/lv2/lcrmeter.lv2/lcrmeter.ttl < lcrmeter_ttl.patch
 
 declare name "LCRMeter"; // No spaces for better JACK port names.
 declare version "2026";
@@ -68,9 +65,17 @@ calib_rref = rsff(change | calib, calib : inv) :
 
 /* IIIb. Receiver section: Heterodyne driven quadrature receiver */
 
+/* RBW or Reference bandwidth filter */
+rbwf = fi.lowpass(3, min(3.3, f / 16.6)); /* Settle time ~5 s @ 10 Hz */
+
+/* VBW or Visual filter. Note that it is not changes BW nor SNR nor Sensitivity */
+flt = hslider ("[10] [style:menu{'Off':0;'Mid':1;'Full':2}] Filter", 0, 0, 2, 1) : int;  /* Three position button */
+vbwf = si.smooth(1 - 10.0^(-2.0 * flt));
+
 /* Coherent receiver, with some alarms */
-rxI(x) = x * stimuliI : fi.lowpass(3, 3.3) : video_filter : video_filter_more;
-rxQ(x) = x * stimuliQ : fi.lowpass(3, 3.3) : video_filter : video_filter_more;
+rxI(x) = x * stimuliI : rbwf : vbwf;
+rxQ(x) = x * stimuliQ : rbwf : vbwf;
+
 rxMag(i, q) = sqrt(i^2 + q^2) * 2.0
   /* Normal = 0, Loss of signal = 1 (Warning), Overload = 2 (Alarm) */
   <: _,(((< (0.001)) + (> (1.001)) * 2) : hbargraph("[07] [style:led] LOS OVL", 0, 2)) : attach;
@@ -80,11 +85,6 @@ rxAng(i, q) = atan2(i, q);
 /* Normalized voltage, for differential setup it show ~half (single-ended) voltage. */
 mag_meter = hbargraph("[08] [style:numerical] Mag Volts [unit:V]", 0.0, 9.999);
 ph_meter  = hbargraph("[09] [style:numerical] Ang Deg [unit:Deg]", -180, 180);
-
-/* Visual filter. Note that it is not changes BW nor SNR nor Sensitivity */
-flt = hslider ("[10] [style:menu{'Off':0;'Mid':1;'Full':2}] Filter", 0, 0, 2, 1) : int;  /* Three position button */
-video_filter      = _ <: select2(flt,     _, si.smooth(1 - 1e-3));
-video_filter_more = _ <: select2(flt > 1, _, si.smooth(1 - 1e-5));
 
 
 /* IV. Processing section */
@@ -114,7 +114,7 @@ A(Va2, ang) = ang - atan((-Va2 * sin(ang), Va1 - Va2 * cos(ang)) : safe_div) :
 Resr(Z, A) = Z * cos(A) :
   hbargraph("[14] [style:numerical] Resr Ohm [unit:Ohm]", -1e6, 1e7);
 
-is_good_reactive = (abs : ma.rad2deg <: (> (3.0)) * (< (99.0)));
+is_good_reactive = (abs : ma.rad2deg <: (> (3.0)) * (< (99.9)));
 
 /* Equation 5 */
 
@@ -123,7 +123,7 @@ C(Z, A) = (-1.0, 2.0 * ma.PI * f * Z * sin(A)) : safe_div :
 
 /* Equation 7 */
 L(Z, A) = (Z * sin(A), 2.0 * ma.PI * f) : safe_div :
-  * (is_good_reactive(A)) : hbargraph("[16] [style:numerical] L, H [unit:H]", -1.0, 99.999);
+  * (is_good_reactive(A)) : hbargraph("[16] [style:numerical] L, H [unit:H]", -1.0, 999.99);
 
 
 /* V. Standalone White Gaussian Noise source for Bode plots */
@@ -149,8 +149,9 @@ process = hgroup("LCR Meter",
     /* De-embed ref phase, FIXME make it simpler */
     (_ <: - (ba.latch(calib_open)) + (ma.PI * 3) : % (ma.PI * 2) : - (ma.PI) : ma.rad2deg : ph_meter : ma.deg2rad)
 
-    /* This optional de-embedding of internal output series capacitance of sound card, makes things better at low frequencies yet strong loads (< 1 kHz, < 1 kOhm). I use linear interpolation of extra phase shift caused by Rref load, catched at calib phase. Comment out this line if you want simpler code, or to win some CPU. */
-    <: _,  - ( _  <: _, (((1.0 - _), _) <: (_, !), (ro.cross(2) : safe_div : ba.latch(calib_rref)) : * ))
+    /* This optional de-embedding of internal output series capacitance of sound card, makes things better at low frequencies < 1 kHz, yet strong loads < 1 kOhm. I use linear interpolation of extra phase shift caused by Rref load, catched at calib phase, using magnitude drop below reference (unloaded) Va1 value.
+    * Comment out this line if you want simpler code, or to win some CPU. */
+    <: _, - (_ <: _, (((Va1 - _), _) <: (_, !), (ro.cross(2) : safe_div : ba.latch(calib_rref)) : *))
 
     <: Z, A
 
@@ -164,6 +165,3 @@ process = hgroup("LCR Meter",
   /* Differential noise output */
   (wgn_source <: * (1), * (-1) : _, _)
 );
-
-
-
