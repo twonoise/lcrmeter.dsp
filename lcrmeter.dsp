@@ -72,10 +72,11 @@ rbwf = fi.lowpass(3, min(3.3, f / 16.6)); /* Settle time ~5 s @ 10 Hz */
 flt = hslider ("[10] [style:menu{'Off':0;'Mid':1;'Full':2}] Filter", 0, 0, 2, 1) : int;  /* Three position button */
 vbwf = si.smooth(1 - 10.0^(-2.0 * flt));
 
-/* Coherent receiver, with some alarms */
+/* Coherent receiver */
 rxI(x) = x * stimuliI : rbwf : vbwf;
 rxQ(x) = x * stimuliQ : rbwf : vbwf;
 
+/* Demodulator, with some alarms */
 rxMag(i, q) = sqrt(i^2 + q^2) * 2.0
   /* Normal = 0, Loss of signal = 1 (Warning), Overload = 2 (Alarm) */
   <: _,(((< (0.001)) + (> (1.001)) * 2) : hbargraph("[07] [style:led] LOS OVL", 0, 2)) : attach;
@@ -93,15 +94,19 @@ ph_meter  = hbargraph("[09] [style:numerical] Ang Deg [unit:Deg]", -180, 180);
  * Safe division outputs 0 in place of +/-Inf or NaN, to block their propagation all the following chain, which damages ba.latch forever. Btw, I am wonder if it can be simpler. */
 safe_div(a, b) = select3((b == 0) + (b > 0)*2, a / min(0-ma.EPSILON, b), 0, a / max(ma.EPSILON, b));
 
-/* This is unity by definition, as we scale it at calibration */
+/* This is unity by definition, as we scale (normalize) it at calibration */
 Va1 = 1.0;     // Volts
+
+/* Measure much above of Rref is rarely precise at regular SNR with non shielded probes */
+resistance_upper_limit = min(Rref * 1999.9);
 
 /* LCR Math. See Tek appnote 75W-28152-2 "Capacitance and Inductance Measurements..." */
 /* Equation 2 */
-Z(Va2, ang) = (IS_DIFF * Va2, sqrt(Va1^2 - 2.0 * Va1 * Va2 * cos(ang) + Va2^2)) : safe_div :
-  min(1e9) <: _, (ba.latch(calib_rref'')) : safe_div :
-  * (Rref) :
-  hbargraph("[11] [style:numerical] Z Ohm [unit:Ohm]", 0.0, 1e7);
+Z(Va2, ang) = (IS_DIFF * Va2, sqrt(Va1^2 - 2.0 * Va1 * Va2 * cos(ang) + Va2^2)) : safe_div
+  <: _, (ba.latch(calib_rref'')) : safe_div :
+  * (Rref)
+  <: _, (resistance_upper_limit :
+  hbargraph("[11] [style:numerical] Z Ohm [unit:Ohm]", 0.0, 1e9)) : attach;
 
 /* Equation 3 */
 A(Va2, ang) = ang - atan((-Va2 * sin(ang), Va1 - Va2 * cos(ang)) : safe_div) :
@@ -112,18 +117,18 @@ A(Va2, ang) = ang - atan((-Va2 * sin(ang), Va1 - Va2 * cos(ang)) : safe_div) :
 
 /* Equation 4 or 6 */
 Resr(Z, A) = Z * cos(A) :
-  hbargraph("[14] [style:numerical] Resr Ohm [unit:Ohm]", -1e6, 1e7);
+  resistance_upper_limit :
+  hbargraph("[14] [style:numerical] Resr Ohm [unit:Ohm]", -1e6, 1e9);
 
 is_good_reactive = (abs : ma.rad2deg <: (> (3.0)) * (< (99.9)));
 
 /* Equation 5 */
-
 C(Z, A) = (-1.0, 2.0 * ma.PI * f * Z * sin(A)) : safe_div :
-  * (is_good_reactive(A)) : hbargraph("[15] [style:numerical] C, F [unit:F]", -1.0, 9.9999);
+  * (is_good_reactive(A)) : hbargraph("[15] [style:numerical] C, F [unit:F]", -9.9999, 9.999);
 
 /* Equation 7 */
 L(Z, A) = (Z * sin(A), 2.0 * ma.PI * f) : safe_div :
-  * (is_good_reactive(A)) : hbargraph("[16] [style:numerical] L, H [unit:H]", -1.0, 999.99);
+  * (is_good_reactive(A)) : hbargraph("[16] [style:numerical] L, H [unit:H]", -999.99, 999.9);
 
 
 /* V. Standalone White Gaussian Noise source for Bode plots */
