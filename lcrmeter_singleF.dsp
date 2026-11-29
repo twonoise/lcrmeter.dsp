@@ -79,7 +79,8 @@ rxQ(x) = x * stimuliQ : rbwf : vbwf;
 /* Demodulator, with some alarms */
 rxMag(i, q) = sqrt(i^2 + q^2) * 2.0
   /* Normal = 0, Loss of signal = 1 (Warning), Overload = 2 (Alarm) */
-  <: _,(((< (0.001)) + (> (1.001)) * 2) : hbargraph("[07] [style:led] LOS OVL", 0, 2)) : attach;
+  <: _, (((< (0.001)) + (> (1.001)) * 2) :
+  hbargraph("[07] [style:led] LOS OVL", 0, 2)) : attach;
 rxAng(i, q) = atan2(i, q);
 
 /* Meters after calibration */
