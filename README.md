@@ -105,14 +105,14 @@ If headphone output is not available, stereo lightgreen Line Out can be used. Do
 
 Happily, I've recently added 1st order (linear) compensation of this capacitance. But do not expect that it will compensate some insane values. If not required, it can be easily disabled, as described at code.
 
-How to calibrate at several frequencies?
+<del>How to calibrate at several frequencies?</del>
 ---------------------------------------
-Current `Faust` does not support arrays, or I can't figure out how to use it; so, calibration is lost at frequency change. You may use several instances of our Meter, using `Carla`:
-* Calibrate at one frequency, as usual.
-* Turn off TX power with rightmost `Volume` knob, either witl `Left click`, or, `Mouse hover` + `Space`; or, use crossed Speaker icon at toolbar. Knob should be 'Mute' labeled now.
-* Add another LCRMeter. Connect I/O to same system ports, i.e., in parallel to Meter we already have.
-* Switch it to another frequency, then calibrate.
-* Now we able to hot switch frequency with `Volume` knobs.
+<del>Current `Faust` does not support arrays, or I can't figure out how to use it; so, calibration is lost at frequency change. You may use several instances of our Meter, using `Carla`:
+* <del>Calibrate at one frequency, as usual.
+* <del>Turn off TX power with rightmost `Volume` knob, either witl `Left click`, or, `Mouse hover` + `Space`; or, use crossed Speaker icon at toolbar. Knob should be 'Mute' labeled now.
+* <del>Add another LCRMeter. Connect I/O to same system ports, i.e., in parallel to Meter we already have.
+* <del>Switch it to another frequency, then calibrate.
+* <del>Now we able to hot switch frequency with `Volume` knobs.</del> Fixed.
 
 My meter looks different
 ------------------------
