@@ -9,7 +9,7 @@ While your bench top setup probably equipped with good LCR Meter already, still 
 
 Note that we will need blue stereo Line input connector. 
 > [!Important]
-> **It is always of great importance to select motherboards with Blue stereo Line-In connector**. 
+> **It is always of great importance to select motherboards with Blue stereo Line-In connector**. <br> But not with modern ALC4082-like codecs, as they [may be non working](https://github.com/alsa-project/alsa-ucm-conf/issues/541).
 
 I also assume that you are familiar with `alsamixer`, `jack`, and `LV2` plugins using `Carla`.
 
